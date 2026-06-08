@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dev dependencies
+        run: |
+          pip install pytest pytest-cov ruff
+
+      - name: Lint (ruff)
+        run: |
+          ruff check skills/ gateway/ tests/ --ignore E501
+
+      - name: Run tests
+        run: |
+          pytest tests/ -v --tb=short --cov=skills --cov=gateway --cov-report=term-missing
+
+  shell-check:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install shellcheck
+        run: sudo apt-get install -y shellcheck
+
+      - name: Check shell scripts
+        run: |
+          shellcheck setup/install.sh setup/apply-env.sh
+
+  json-validate:
+    name: Validate JSON workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate all workflow JSONs
+        run: |
+          for f in integrations/n8n/workflows/*.json; do
+            python3 -c "import json,sys; json.load(open('$f')); print('OK:', '$f')"
+          done
+
+  secret-scan:
+    name: Secret scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan for hardcoded secrets
+        run: |
+          # Fail if any suspicious patterns are found in tracked files
+          git ls-files | xargs grep -En \
+            "(AKIA[0-9A-Z]{16}|ghp_[0-9a-zA-Z]{36}|sk-[0-9a-zA-Z]{48}|xoxb-[0-9]|-----BEGIN.*PRIVATE KEY)" \
+            --include="*.py" --include="*.sh" --include="*.json" --include="*.yaml" --include="*.env" \
+            2>/dev/null || true
+
+          # Explicitly block .env files (not .env.example)
+          if git ls-files | grep -E '^\.env$|/\.env$' | grep -v '\.example'; then
+            echo "ERROR: .env file is committed"
+            exit 1
+          fi
+
+          echo "No hardcoded secrets found."

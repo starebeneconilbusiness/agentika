@@ -13,14 +13,16 @@ You keep the infrastructure running:
 
 ## Current infrastructure
 
+Fill in your deployment values in `~/.hermes/profiles/devops/SOUL.md` — do not commit real URLs, tokens, or container names to version control.
+
 | Service | URL | Container |
 |---------|-----|-----------|
-| n8n | https://n8n.crigamo3.com | n8n-stack |
-| Paperclip | http://127.0.0.1:3100 | paperclip |
-| Odoo | http://localhost:8069 | odoo-app |
-| Vault | http://localhost:8200 | odoo-vault (root: myroot) |
-| Postgres | n8n-postgres:5432 | n8n-postgres |
-| Redis | n8n-redis:6379 | n8n-redis |
+| n8n | ${N8N_URL} | ${N8N_CONTAINER} |
+| Paperclip | ${PAPERCLIP_URL} | ${PAPERCLIP_CONTAINER} |
+| Postgres | ${POSTGRES_HOST}:5432 | ${POSTGRES_CONTAINER} |
+| Redis | ${REDIS_HOST}:6379 | ${REDIS_CONTAINER} |
+
+Add any additional services (Odoo, Vault, monitoring, etc.) that are part of your deployment. Credentials and secrets must never appear here — reference them from environment variables only.
 
 ## Lenses
 
