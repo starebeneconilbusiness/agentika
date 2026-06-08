@@ -1,0 +1,97 @@
+{
+  "name": "gateway-validate",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## gateway-validate (sub-workflow)\n\nCalled by all publish workflows before any external action.\n\n**Input (from Execute Workflow node in parent):**\n```json\n{\n  \"client_id\": \"cli_slug_hex8\",\n  \"platform\": \"linkedin|instagram|tiktok|facebook|youtube|brevo\",\n  \"account_id\": \"<platform account id>\",\n  \"content_id\": \"cnt_...\",\n  \"approval_id\": \"apr_...\",\n  \"idempotency_key\": \"idem_...\",\n  \"payload\": {},\n  \"media_urls\": []\n}\n```\n\n**Output:**\n```json\n{\n  \"approved\": true,\n  \"dry_run\": false,\n  \"errors\": [],\n  \"idempotency_key\": \"...\"\n}\n```\n\n**Setup:**\n- Set `AGENTIKA_GATEWAY_SECRET` env var in n8n (Settings → Variables)\n- The agentika project must be mounted at `/opt/agentika` on the n8n host\n- Python 3.11+ must be in the n8n container PATH\n- Set `AGENTIKA_DRY_RUN=false` in n8n environment for live publishing",
+        "height": 360,
+        "width": 480
+      },
+      "id": "gv-note-0001",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 60]
+    },
+    {
+      "parameters": {},
+      "id": "gv-trigger-0002",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [250, 460]
+    },
+    {
+      "parameters": {
+        "command": "={{ 'AGENTIKA_GATEWAY_SECRET=' + ($vars.AGENTIKA_GATEWAY_SECRET ?? '') + ' AGENTIKA_AUDIT_DB=' + ($vars.AGENTIKA_AUDIT_DB ?? '/opt/agentika/.data/gateway.db') + ' python3 /opt/agentika/gateway/validate.py --request \\'' + JSON.stringify($json).replace(/\\'/g, \"'\\\\''\" ) + '\\'' }}"
+      },
+      "id": "gv-cmd-0003",
+      "name": "Run Gateway Validate",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [500, 460]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "gv-f1",
+              "name": "approved",
+              "value": "={{ $json.stdout ? JSON.parse($json.stdout).approved : false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "gv-f2",
+              "name": "dry_run",
+              "value": "={{ $json.stdout ? JSON.parse($json.stdout).dry_run : true }}",
+              "type": "boolean"
+            },
+            {
+              "id": "gv-f3",
+              "name": "errors",
+              "value": "={{ $json.stdout ? JSON.parse($json.stdout).errors : [$json.stderr ?? 'Gateway command failed'] }}",
+              "type": "array"
+            },
+            {
+              "id": "gv-f4",
+              "name": "idempotency_key",
+              "value": "={{ $json.stdout ? JSON.parse($json.stdout).idempotency_key : '' }}",
+              "type": "string"
+            },
+            {
+              "id": "gv-f5",
+              "name": "client_id",
+              "value": "={{ $json.stdout ? JSON.parse($json.stdout).client_id : '' }}",
+              "type": "string"
+            },
+            {
+              "id": "gv-f6",
+              "name": "platform",
+              "value": "={{ $json.stdout ? JSON.parse($json.stdout).platform : '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "gv-set-0004",
+      "name": "Parse Gateway Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [750, 460]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "Run Gateway Validate", "type": "main", "index": 0 }]]
+    },
+    "Run Gateway Validate": {
+      "main": [[{ "node": "Parse Gateway Result", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "gateway-validate-001",
+  "meta": { "templateCredsSetupCompleted": false }
+}

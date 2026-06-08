@@ -10,8 +10,12 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Point audit DB to a temp file during tests
 _tmp = tempfile.mktemp(suffix=".db")
+_tmp_clients = tempfile.mkdtemp()
 os.environ.setdefault("AGENTIKA_AUDIT_DB", _tmp)
 os.environ.setdefault("AGENTIKA_DRY_RUN", "true")
+os.environ.setdefault("AGENTIKA_CLIENTS_HOME", _tmp_clients)
+# Ensure global kill switch is on for all tests by default
+os.environ["AGENTIKA_PUBLISHING_ENABLED"] = "true"
 
 from gateway.validate import (
     validate_request,
@@ -20,6 +24,11 @@ from gateway.validate import (
     is_safe_url,
     verify_hmac,
     compute_hmac,
+    check_kill_switch,
+    check_allowlist,
+    check_rate_limit,
+    load_client_config,
+    PublishRequest,
 )
 
 VALID_REQUEST = {
@@ -188,3 +197,120 @@ class TestGatewayResult:
         assert result.client_id == VALID_REQUEST["client_id"]
         assert result.platform == VALID_REQUEST["platform"]
         assert result.content_id == VALID_REQUEST["content_id"]
+
+
+class TestKillSwitch:
+    def setup_method(self):
+        os.environ["AGENTIKA_CLIENTS_HOME"] = _tmp_clients
+
+    def test_global_kill_switch_blocks(self):
+        os.environ["AGENTIKA_PUBLISHING_ENABLED"] = "false"
+        import importlib
+        import gateway.validate as gv
+        importlib.reload(gv)
+        errors = gv.check_kill_switch("cli_testco_a1b2c3d4")
+        assert any("disabled" in e.lower() for e in errors)
+        os.environ["AGENTIKA_PUBLISHING_ENABLED"] = "true"
+        importlib.reload(gv)
+
+    def test_global_kill_switch_allows(self):
+        errors = check_kill_switch("cli_testco_a1b2c3d4")
+        assert errors == []
+
+    def test_per_client_kill_switch_blocks(self):
+        client_id = "cli_testco_a1b2c3d4"
+        client_dir = Path(_tmp_clients) / client_id
+        client_dir.mkdir(parents=True, exist_ok=True)
+        env_file = client_dir / ".env"
+        env_file.write_text("AGENTIKA_PUBLISHING_ENABLED=false\n")
+        errors = check_kill_switch(client_id)
+        env_file.unlink()
+        assert any("disabled" in e.lower() for e in errors)
+
+    def test_per_client_kill_switch_allows_when_true(self):
+        client_id = "cli_testco_a1b2c3d4"
+        client_dir = Path(_tmp_clients) / client_id
+        client_dir.mkdir(parents=True, exist_ok=True)
+        env_file = client_dir / ".env"
+        env_file.write_text("AGENTIKA_PUBLISHING_ENABLED=true\n")
+        errors = check_kill_switch(client_id)
+        env_file.unlink()
+        assert errors == []
+
+
+class TestAllowlist:
+    def setup_method(self):
+        os.environ["AGENTIKA_CLIENTS_HOME"] = _tmp_clients
+
+    def _make_config(self, client_id: str, allowed: dict) -> None:
+        client_dir = Path(_tmp_clients) / client_id
+        client_dir.mkdir(parents=True, exist_ok=True)
+        (client_dir / "config.json").write_text(json.dumps({"allowed_accounts": allowed}))
+
+    def _req(self, platform: str, account_id: str) -> PublishRequest:
+        return PublishRequest(
+            client_id="cli_testco_a1b2c3d4",
+            platform=platform,
+            account_id=account_id,
+            content_id="cnt_abc",
+            approval_id="apr_xyz",
+            idempotency_key=_fresh_key(),
+            payload={},
+        )
+
+    def test_no_config_is_permissive(self):
+        req = self._req("linkedin", "urn:li:organization:99999")
+        errors = check_allowlist(req)
+        assert errors == []
+
+    def test_account_on_allowlist_passes(self):
+        self._make_config("cli_testco_a1b2c3d4", {"linkedin": ["urn:li:organization:12345678"]})
+        req = self._req("linkedin", "urn:li:organization:12345678")
+        errors = check_allowlist(req)
+        assert errors == []
+
+    def test_account_not_on_allowlist_blocked(self):
+        self._make_config("cli_testco_a1b2c3d4", {"linkedin": ["urn:li:organization:12345678"]})
+        req = self._req("linkedin", "urn:li:organization:99999999")
+        errors = check_allowlist(req)
+        assert any("allowlist" in e.lower() or "not on" in e.lower() for e in errors)
+
+    def test_platform_missing_from_allowlist_blocked(self):
+        self._make_config("cli_testco_a1b2c3d4", {"instagram": ["17841400000"]})
+        req = self._req("linkedin", "urn:li:organization:12345678")
+        errors = check_allowlist(req)
+        assert any("no allowed" in e.lower() for e in errors)
+
+    def test_full_request_blocked_by_allowlist(self):
+        self._make_config("cli_testco_a1b2c3d4", {"linkedin": ["urn:li:organization:12345678"]})
+        req = {**VALID_REQUEST, "account_id": "urn:li:organization:WRONG", "idempotency_key": _fresh_key()}
+        result = validate_request(req, dry_run=True)
+        assert result.approved is False
+        assert any("allowlist" in e.lower() or "not on" in e.lower() for e in result.errors)
+
+
+class TestRateLimit:
+    def setup_method(self):
+        os.environ["AGENTIKA_CLIENTS_HOME"] = _tmp_clients
+
+    def test_under_limit_passes(self):
+        errors = check_rate_limit("cli_newclient_00000000")
+        assert errors == []
+
+    def test_rate_limit_message_format(self):
+        import gateway.validate as gv
+        original = gv.RATE_LIMIT_MAX
+        gv.RATE_LIMIT_MAX = 0  # force limit exceeded
+        errors = gv.check_rate_limit("cli_testco_a1b2c3d4")
+        gv.RATE_LIMIT_MAX = original
+        assert any("rate limit" in e.lower() for e in errors)
+
+    def test_rate_limit_after_approved_requests(self):
+        import gateway.validate as gv
+        original = gv.RATE_LIMIT_MAX
+        gv.RATE_LIMIT_MAX = 2
+        for _ in range(2):
+            validate_request({**VALID_REQUEST, "idempotency_key": _fresh_key()}, dry_run=True)
+        errors = gv.check_rate_limit(VALID_REQUEST["client_id"])
+        gv.RATE_LIMIT_MAX = original
+        assert any("rate limit" in e.lower() for e in errors)

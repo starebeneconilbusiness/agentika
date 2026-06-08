@@ -3,8 +3,8 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## publish-youtube\n**Webhook input (POST JSON):**\n```\n{\n  \"title\": \"Video title\",\n  \"description\": \"Video description\",\n  \"video_url\": \"https://...\",\n  \"tags\": [\"tag1\", \"tag2\"],\n  \"category_id\": \"22\",\n  \"privacy_status\": \"public\"\n}\n```\n`category_id` 22 = People & Blogs, 24 = Entertainment, 28 = Science & Technology\n`privacy_status`: `public` | `unlisted` | `private`\n\n**Credentials needed:**\n- Create Google OAuth2 credential named `YouTube OAuth2`\n- Scopes: `https://www.googleapis.com/auth/youtube.upload`\n\nNote: YouTube upload downloads the video_url first, then uploads to YouTube. Large videos may time out — ensure n8n execution timeout is set to 300s+.",
-        "height": 320,
+        "content": "## publish-youtube\n**Webhook input (POST JSON):**\n```json\n{\n  \"client_id\": \"cli_slug_hex8\",\n  \"account_id\": \"UCxxxxxxxxxxxxxxxxxxxxxxxx\",\n  \"content_id\": \"cnt_abc123\",\n  \"approval_id\": \"apr_xyz789\",\n  \"idempotency_key\": \"idem_unique_001\",\n  \"title\": \"Video title\",\n  \"description\": \"Video description\",\n  \"video_url\": \"https://...\",\n  \"tags\": [\"tag1\", \"tag2\"],\n  \"category_id\": \"22\",\n  \"privacy_status\": \"public\"\n}\n```\n`category_id` 22 = People & Blogs, 24 = Entertainment, 28 = Science & Technology\n`privacy_status`: `public` | `unlisted` | `private`\n\n**Credentials needed:**\n- Google OAuth2 credential `YouTube OAuth2` with `youtube.upload` scope\n- n8n variable `AGENTIKA_GATEWAY_SECRET`\n\nNote: YouTube download+upload may take 30-120s. Ensure n8n execution timeout ≥ 300s.",
+        "height": 380,
         "width": 480
       },
       "id": "yt-note-0001",
@@ -24,12 +24,68 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 420],
+      "position": [250, 460],
       "webhookId": "publish-youtube"
     },
     {
       "parameters": {
-        "url": "={{ $json.video_url }}",
+        "assignments": {
+          "assignments": [
+            { "id": "yt-gv-f1", "name": "client_id", "value": "={{ $json.body.client_id }}", "type": "string" },
+            { "id": "yt-gv-f2", "name": "platform", "value": "youtube", "type": "string" },
+            { "id": "yt-gv-f3", "name": "account_id", "value": "={{ $json.body.account_id }}", "type": "string" },
+            { "id": "yt-gv-f4", "name": "content_id", "value": "={{ $json.body.content_id }}", "type": "string" },
+            { "id": "yt-gv-f5", "name": "approval_id", "value": "={{ $json.body.approval_id }}", "type": "string" },
+            { "id": "yt-gv-f6", "name": "idempotency_key", "value": "={{ $json.body.idempotency_key }}", "type": "string" },
+            { "id": "yt-gv-f7", "name": "payload", "value": "={{ { title: $json.body.title, description: $json.body.description } }}", "type": "object" },
+            { "id": "yt-gv-f8", "name": "media_urls", "value": "={{ $json.body.video_url ? [$json.body.video_url] : [] }}", "type": "array" },
+            { "id": "yt-gv-f9", "name": "_original_body", "value": "={{ $json.body }}", "type": "object" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "yt-prep-0003",
+      "name": "Prepare Gateway Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [500, 460]
+    },
+    {
+      "parameters": {
+        "workflowId": "gateway-validate-001",
+        "options": {}
+      },
+      "id": "yt-gw-0004",
+      "name": "Gateway Check",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [750, 460]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "yt-cond-01",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "yt-if-0005",
+      "name": "IF Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 460]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Webhook').first().json.body.video_url }}",
         "options": {
           "response": {
             "response": {
@@ -39,11 +95,11 @@
           }
         }
       },
-      "id": "yt-hr-0003",
+      "id": "yt-hr-0006",
       "name": "Download Video",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [500, 420]
+      "position": [1250, 340]
     },
     {
       "parameters": {
@@ -63,7 +119,7 @@
             {
               "parameterType": "formData",
               "name": "metadata",
-              "value": "={{ JSON.stringify({\n  snippet: {\n    title: $('Webhook').item.json.title,\n    description: $('Webhook').item.json.description,\n    tags: $('Webhook').item.json.tags ?? [],\n    categoryId: $('Webhook').item.json.category_id ?? '22'\n  },\n  status: {\n    privacyStatus: $('Webhook').item.json.privacy_status ?? 'private'\n  }\n}) }}"
+              "value": "={{ JSON.stringify({\n  snippet: {\n    title: $('Webhook').first().json.body.title,\n    description: $('Webhook').first().json.body.description,\n    tags: $('Webhook').first().json.body.tags ?? [],\n    categoryId: $('Webhook').first().json.body.category_id ?? '22'\n  },\n  status: {\n    privacyStatus: $('Webhook').first().json.body.privacy_status ?? 'private'\n  }\n}) }}"
             },
             {
               "parameterType": "formBinaryData",
@@ -72,59 +128,34 @@
             }
           ]
         },
-        "options": {
-          "timeout": 300000
-        }
+        "options": { "timeout": 300000 }
       },
-      "id": "yt-hr-0004",
+      "id": "yt-hr-0007",
       "name": "Upload to YouTube",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [750, 420],
+      "position": [1500, 340],
       "credentials": {
-        "oAuth2Api": {
-          "id": "youtube-oauth2",
-          "name": "YouTube OAuth2"
-        }
+        "oAuth2Api": { "id": "youtube-oauth2", "name": "YouTube OAuth2" }
       }
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "f1",
-              "name": "success",
-              "value": true,
-              "type": "boolean"
-            },
-            {
-              "id": "f2",
-              "name": "video_id",
-              "value": "={{ $json.id }}",
-              "type": "string"
-            },
-            {
-              "id": "f3",
-              "name": "post_url",
-              "value": "=https://youtu.be/{{ $json.id }}",
-              "type": "string"
-            },
-            {
-              "id": "f4",
-              "name": "title",
-              "value": "={{ $json.snippet?.title }}",
-              "type": "string"
-            }
+            { "id": "f1", "name": "success", "value": true, "type": "boolean" },
+            { "id": "f2", "name": "video_id", "value": "={{ $json.id }}", "type": "string" },
+            { "id": "f3", "name": "post_url", "value": "=https://youtu.be/{{ $json.id }}", "type": "string" },
+            { "id": "f4", "name": "title", "value": "={{ $json.snippet?.title }}", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "yt-set-0005",
+      "id": "yt-set-0008",
       "name": "Format Response",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1000, 420]
+      "position": [1750, 340]
     },
     {
       "parameters": {
@@ -132,16 +163,40 @@
         "responseBody": "={{ $json }}",
         "options": { "responseCode": 200 }
       },
-      "id": "yt-rsp-0006",
+      "id": "yt-rsp-0009",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1220, 420]
+      "position": [2000, 340]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, errors: $json.errors }) }}",
+        "options": { "responseCode": 422 }
+      },
+      "id": "yt-rej-0010",
+      "name": "Reject Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1250, 580]
     }
   ],
   "connections": {
     "Webhook": {
-      "main": [[{ "node": "Download Video", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Prepare Gateway Request", "type": "main", "index": 0 }]]
+    },
+    "Prepare Gateway Request": {
+      "main": [[{ "node": "Gateway Check", "type": "main", "index": 0 }]]
+    },
+    "Gateway Check": {
+      "main": [[{ "node": "IF Approved", "type": "main", "index": 0 }]]
+    },
+    "IF Approved": {
+      "main": [
+        [{ "node": "Download Video", "type": "main", "index": 0 }],
+        [{ "node": "Reject Response", "type": "main", "index": 0 }]
+      ]
     },
     "Download Video": {
       "main": [[{ "node": "Upload to YouTube", "type": "main", "index": 0 }]]

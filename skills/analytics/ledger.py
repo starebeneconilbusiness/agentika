@@ -99,7 +99,7 @@ def summary(client_id: str) -> dict[str, Any]:
     }
 
 
-def current_tier(client_id: str, monthly_budget: float) -> int:
+def current_tier(client_id: str, monthly_budget: float = 0.0) -> int:
     """Determine current spend tier based on this month's spend."""
     entries = [e for e in read(client_id) if e.date_str.startswith(date.today().strftime("%Y-%m"))]
     month_spend = sum(e.cost_eur for e in entries if e.category in ("production", "paid_media"))

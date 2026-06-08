@@ -41,7 +41,10 @@ pip install --quiet httpx brevo-python elevenlabs fal-client
 # ─── Node.js / npm packages ───────────────────────────────────────────────────
 
 echo "→ Installing MCP servers (npm)..."
-npm install -g @houtini/brevo-mcp @mcp_factory/canva-mcp-server 2>/dev/null || true
+if ! npm install -g @houtini/brevo-mcp @mcp_factory/canva-mcp-server; then
+  echo "  WARNING: npm install failed. Check your Node.js setup and network access."
+  echo "  You can retry manually: npm install -g @houtini/brevo-mcp @mcp_factory/canva-mcp-server"
+fi
 
 # ─── System tools ─────────────────────────────────────────────────────────────
 

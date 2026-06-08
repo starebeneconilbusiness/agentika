@@ -3,8 +3,8 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## publish-facebook\n**Webhook input (POST JSON):**\n```\n{\n  \"message\": \"Post text here\",\n  \"page_id\": \"123456789012345\",\n  \"image_url\": \"https://...\" // optional\n}\n```\nIf `image_url` is provided → photo post.\nIf not → text/link post.\n\n**Credentials needed:**\n- Create Header Auth credential: `Facebook Graph Token`\n- Header: `Authorization: Bearer {PAGE_ACCESS_TOKEN}`\n\nPage Access Token: Facebook Developer → App → Graph API Explorer → select page → generate token with `pages_manage_posts` + `pages_read_engagement` permissions.",
-        "height": 280,
+        "content": "## publish-facebook\n**Webhook input (POST JSON):**\n```json\n{\n  \"client_id\": \"cli_slug_hex8\",\n  \"account_id\": \"123456789012345\",\n  \"content_id\": \"cnt_abc123\",\n  \"approval_id\": \"apr_xyz789\",\n  \"idempotency_key\": \"idem_unique_001\",\n  \"message\": \"Post text here\",\n  \"page_id\": \"123456789012345\",\n  \"image_url\": \"https://...\" \n}\n```\nWith `image_url` → photo post. Without → text post.\n\n**Credentials needed:**\n- Header Auth `Facebook Graph Token` → `Authorization: Bearer {PAGE_ACCESS_TOKEN}`\n- n8n variable `AGENTIKA_GATEWAY_SECRET`",
+        "height": 300,
         "width": 440
       },
       "id": "fb-note-0001",
@@ -24,115 +24,143 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 400],
+      "position": [250, 420],
       "webhookId": "publish-facebook"
     },
     {
       "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "fb-gv-f1", "name": "client_id", "value": "={{ $json.body.client_id }}", "type": "string" },
+            { "id": "fb-gv-f2", "name": "platform", "value": "facebook", "type": "string" },
+            { "id": "fb-gv-f3", "name": "account_id", "value": "={{ $json.body.account_id }}", "type": "string" },
+            { "id": "fb-gv-f4", "name": "content_id", "value": "={{ $json.body.content_id }}", "type": "string" },
+            { "id": "fb-gv-f5", "name": "approval_id", "value": "={{ $json.body.approval_id }}", "type": "string" },
+            { "id": "fb-gv-f6", "name": "idempotency_key", "value": "={{ $json.body.idempotency_key }}", "type": "string" },
+            { "id": "fb-gv-f7", "name": "payload", "value": "={{ { message: $json.body.message } }}", "type": "object" },
+            { "id": "fb-gv-f8", "name": "media_urls", "value": "={{ $json.body.image_url ? [$json.body.image_url] : [] }}", "type": "array" },
+            { "id": "fb-gv-f9", "name": "_original_body", "value": "={{ $json.body }}", "type": "object" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fb-prep-0003",
+      "name": "Prepare Gateway Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [500, 420]
+    },
+    {
+      "parameters": {
+        "workflowId": "gateway-validate-001",
+        "options": {}
+      },
+      "id": "fb-gw-0004",
+      "name": "Gateway Check",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [750, 420]
+    },
+    {
+      "parameters": {
         "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict"
-          },
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
           "conditions": [
             {
-              "id": "has-image",
-              "leftValue": "={{ $json.image_url }}",
-              "rightValue": "",
-              "operator": {
-                "type": "string",
-                "operation": "notEmpty"
-              }
+              "id": "fb-cond-01",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
             }
           ],
           "combinator": "and"
         },
         "options": {}
       },
-      "id": "fb-if-0003",
+      "id": "fb-if-gw-0005",
+      "name": "IF Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 420]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "has-image",
+              "leftValue": "={{ $('Webhook').first().json.body.image_url }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fb-if-img-0006",
       "name": "Has Image?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [500, 400]
+      "position": [1250, 280]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://graph.facebook.com/v19.0/{{ $('Webhook').item.json.page_id }}/photos",
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Webhook').first().json.body.page_id }}/photos",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({\n  caption: $('Webhook').item.json.message,\n  url: $('Webhook').item.json.image_url,\n  published: true\n}) }}",
+        "jsonBody": "={{ JSON.stringify({\n  caption: $('Webhook').first().json.body.message,\n  url: $('Webhook').first().json.body.image_url,\n  published: true\n}) }}",
         "options": {}
       },
-      "id": "fb-hr-0004",
+      "id": "fb-hr-0007",
       "name": "Photo Post",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [750, 280],
+      "position": [1500, 160],
       "credentials": {
-        "httpHeaderAuth": {
-          "id": "fb-graph-token",
-          "name": "Facebook Graph Token"
-        }
+        "httpHeaderAuth": { "id": "fb-graph-token", "name": "Facebook Graph Token" }
       }
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://graph.facebook.com/v19.0/{{ $('Webhook').item.json.page_id }}/feed",
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Webhook').first().json.body.page_id }}/feed",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({\n  message: $('Webhook').item.json.message\n}) }}",
+        "jsonBody": "={{ JSON.stringify({\n  message: $('Webhook').first().json.body.message\n}) }}",
         "options": {}
       },
-      "id": "fb-hr-0005",
+      "id": "fb-hr-0008",
       "name": "Text Post",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [750, 520],
+      "position": [1500, 400],
       "credentials": {
-        "httpHeaderAuth": {
-          "id": "fb-graph-token",
-          "name": "Facebook Graph Token"
-        }
+        "httpHeaderAuth": { "id": "fb-graph-token", "name": "Facebook Graph Token" }
       }
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "f1",
-              "name": "success",
-              "value": true,
-              "type": "boolean"
-            },
-            {
-              "id": "f2",
-              "name": "post_id",
-              "value": "={{ $json.id }}",
-              "type": "string"
-            },
-            {
-              "id": "f3",
-              "name": "post_url",
-              "value": "=https://www.facebook.com/{{ $json.id }}",
-              "type": "string"
-            }
+            { "id": "f1", "name": "success", "value": true, "type": "boolean" },
+            { "id": "f2", "name": "post_id", "value": "={{ $json.id }}", "type": "string" },
+            { "id": "f3", "name": "post_url", "value": "=https://www.facebook.com/{{ $json.id }}", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "fb-set-0006",
+      "id": "fb-set-0009",
       "name": "Format Response",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1000, 400]
+      "position": [1750, 280]
     },
     {
       "parameters": {
@@ -140,16 +168,40 @@
         "responseBody": "={{ $json }}",
         "options": { "responseCode": 200 }
       },
-      "id": "fb-rsp-0007",
+      "id": "fb-rsp-0010",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1220, 400]
+      "position": [2000, 280]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, errors: $json.errors }) }}",
+        "options": { "responseCode": 422 }
+      },
+      "id": "fb-rej-0011",
+      "name": "Reject Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1250, 560]
     }
   ],
   "connections": {
     "Webhook": {
-      "main": [[{ "node": "Has Image?", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Prepare Gateway Request", "type": "main", "index": 0 }]]
+    },
+    "Prepare Gateway Request": {
+      "main": [[{ "node": "Gateway Check", "type": "main", "index": 0 }]]
+    },
+    "Gateway Check": {
+      "main": [[{ "node": "IF Approved", "type": "main", "index": 0 }]]
+    },
+    "IF Approved": {
+      "main": [
+        [{ "node": "Has Image?", "type": "main", "index": 0 }],
+        [{ "node": "Reject Response", "type": "main", "index": 0 }]
+      ]
     },
     "Has Image?": {
       "main": [

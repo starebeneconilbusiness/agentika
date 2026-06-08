@@ -35,6 +35,11 @@ AUDIT_DB = Path(os.environ.get("AGENTIKA_AUDIT_DB", "~/.hermes/audit/gateway.db"
 
 ALLOWED_PLATFORMS = {"linkedin", "instagram", "tiktok", "facebook", "youtube", "brevo"}
 
+PUBLISHING_ENABLED = os.environ.get("AGENTIKA_PUBLISHING_ENABLED", "true").lower() in ("1", "true", "yes")
+CLIENTS_HOME = Path(os.environ.get("AGENTIKA_CLIENTS_HOME", "~/.hermes/clients")).expanduser()
+RATE_LIMIT_MAX = int(os.environ.get("AGENTIKA_RATE_LIMIT_MAX", "30"))
+RATE_LIMIT_WINDOW_SEC = 3600
+
 # Blocked URL patterns for SSRF prevention
 _PRIVATE_IP_RANGES = [
     ipaddress.ip_network("10.0.0.0/8"),
@@ -227,6 +232,107 @@ def write_audit(req: PublishRequest, result: GatewayResult) -> None:
         pass
 
 
+# ─── Kill switch ─────────────────────────────────────────────────────────────
+
+def _clients_home() -> Path:
+    """Return the clients home directory, reading env var at call time (not import time)."""
+    return Path(os.environ.get("AGENTIKA_CLIENTS_HOME", "~/.hermes/clients")).expanduser()
+
+
+def check_kill_switch(client_id: str) -> list[str]:
+    """Returns error list if global or per-client kill switch is active."""
+    if not PUBLISHING_ENABLED:
+        return ["Publishing disabled: AGENTIKA_PUBLISHING_ENABLED is off"]
+    client_env = _clients_home() / client_id / ".env"
+    if client_env.exists():
+        for line in client_env.read_text().splitlines():
+            line = line.strip()
+            if line.startswith("AGENTIKA_PUBLISHING_ENABLED="):
+                val = line.split("=", 1)[1].strip().lower().strip("\"'")
+                if val not in ("1", "true", "yes"):
+                    return [f"Publishing disabled for client {client_id!r}"]
+    return []
+
+
+# ─── Per-client config + allowlist ───────────────────────────────────────────
+
+def load_client_config(client_id: str) -> dict[str, Any]:
+    """Load per-client config.json. Returns empty dict if not found."""
+    config_path = _clients_home() / client_id / "config.json"
+    if not config_path.exists():
+        return {}
+    try:
+        return json.loads(config_path.read_text())
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def check_allowlist(req: "PublishRequest") -> list[str]:
+    """Returns error list if account_id is not on the per-client allowlist."""
+    config = load_client_config(req.client_id)
+    allowed_accounts: dict = config.get("allowed_accounts", {})
+    if not allowed_accounts:
+        return []  # no allowlist configured — permissive (dev mode)
+    platform_allowed = allowed_accounts.get(req.platform, [])
+    if not platform_allowed:
+        return [f"No allowed accounts for platform {req.platform!r} in client config"]
+    if req.account_id not in platform_allowed:
+        return [f"account_id {req.account_id!r} not on allowlist for {req.client_id}/{req.platform}"]
+    return []
+
+
+# ─── Rate limiting ────────────────────────────────────────────────────────────
+
+def check_rate_limit(client_id: str) -> list[str]:
+    """Returns error list if client exceeded RATE_LIMIT_MAX approved actions in last hour."""
+    try:
+        conn = _get_db()
+        since = time.time() - RATE_LIMIT_WINDOW_SEC
+        row = conn.execute(
+            "SELECT COUNT(*) FROM audit_log WHERE client_id = ? AND created_at >= ? AND approved = 1",
+            (client_id, since),
+        ).fetchone()
+        conn.close()
+        count = row[0] if row else 0
+        if count >= RATE_LIMIT_MAX:
+            return [
+                f"Rate limit exceeded: {count}/{RATE_LIMIT_MAX} approved actions"
+                f" in last hour for {client_id!r}"
+            ]
+    except Exception:
+        pass
+    return []
+
+
+# ─── Budget threshold ─────────────────────────────────────────────────────────
+
+def check_budget_threshold(client_id: str) -> list[str]:
+    """Returns error list if client's spend tier exceeds the max tier in their config."""
+    config = load_client_config(client_id)
+    max_tier = config.get("max_tier", 3)  # default: allow all tiers
+    if max_tier >= 3:
+        return []
+    try:
+        import importlib.util
+        ledger_path = Path(__file__).parent.parent / "skills" / "analytics" / "ledger.py"
+        if not ledger_path.exists():
+            return []
+        spec = importlib.util.spec_from_file_location("ledger", ledger_path)
+        if spec is None or spec.loader is None:
+            return []
+        ledger_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ledger_mod)  # type: ignore[union-attr]
+        current = ledger_mod.current_tier(client_id)  # type: ignore[attr-defined]
+        if current > max_tier:
+            return [
+                f"Budget threshold: {client_id!r} is at tier {current},"
+                f" max allowed is {max_tier}"
+            ]
+    except Exception:
+        pass
+    return []
+
+
 # ─── Main validation ──────────────────────────────────────────────────────────
 
 def validate_request(
@@ -273,6 +379,18 @@ def validate_request(
     # client_id format
     if not re.match(r"^cli_[a-z0-9]+_[a-f0-9]{8}$", req.client_id):
         errors.append(f"Invalid client_id format: {req.client_id!r}. Expected: cli_slug_hex8")
+
+    # Kill switch
+    errors.extend(check_kill_switch(req.client_id))
+
+    # Per-client allowlist
+    errors.extend(check_allowlist(req))
+
+    # Rate limiting
+    errors.extend(check_rate_limit(req.client_id))
+
+    # Budget threshold
+    errors.extend(check_budget_threshold(req.client_id))
 
     # SSRF
     media_errors = validate_media_urls(req.media_urls)

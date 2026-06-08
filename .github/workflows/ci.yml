@@ -33,7 +33,7 @@ jobs:
 
       - name: Run tests
         run: |
-          pytest tests/ -v --tb=short --cov=skills --cov=gateway --cov-report=term-missing
+          pytest tests/ -v --tb=short --cov=skills --cov=gateway --cov-report=term-missing --cov-fail-under=70
 
   shell-check:
     name: ShellCheck

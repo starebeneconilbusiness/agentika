@@ -1,0 +1,308 @@
+{
+  "name": "collect-analytics",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## collect-analytics\n\nCollects performance metrics from published content and records normalized PerformanceRecords.\n\n**Triggers:**\n- Webhook (on-demand): `POST /collect-analytics`\n- Cron (scheduled): daily at 09:00\n\n**Webhook input (POST JSON):**\n```json\n{\n  \"client_id\": \"cli_slug_hex8\",\n  \"content_ids\": [\"cnt_001\", \"cnt_002\"],\n  \"platform\": \"instagram\",\n  \"window\": \"48h\"\n}\n```\n\n**Platform API stubs:**\nThis workflow uses stubbed HTTP calls per platform.\nReplace stub URLs with real platform analytics endpoints when credentials are available:\n- Instagram: `GET /v19.0/{media_id}/insights?metric=impressions,reach,likes,comments,saved,shares`\n- LinkedIn: `GET /v2/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity={urn}&timeIntervals...`\n- TikTok: `GET /v2/video/query/?fields=view_count,like_count,comment_count,share_count`\n\n**Setup:**\n- Set `AGENTIKA_LEDGER_DIR` env var in n8n (default: `~/.hermes/clients`)\n- Set `AGENTIKA_CLIENTS_HOME` env var for client configs\n- agentika must be at `/opt/agentika` on the n8n host",
+        "height": 440,
+        "width": 500
+      },
+      "id": "ca-note-0001",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 60]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "collect-analytics",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ca-wh-0002",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 560],
+      "webhookId": "collect-analytics"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24,
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "ca-cron-0003",
+      "name": "Daily 09:00 Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 760]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ca-f1",
+              "name": "client_id",
+              "value": "={{ $json.body?.client_id ?? $json.client_id ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "ca-f2",
+              "name": "content_ids",
+              "value": "={{ $json.body?.content_ids ?? $json.content_ids ?? [] }}",
+              "type": "array"
+            },
+            {
+              "id": "ca-f3",
+              "name": "platform",
+              "value": "={{ $json.body?.platform ?? $json.platform ?? 'instagram' }}",
+              "type": "string"
+            },
+            {
+              "id": "ca-f4",
+              "name": "window",
+              "value": "={{ $json.body?.window ?? $json.window ?? '48h' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ca-set-0004",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [550, 660]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "ca-cond-instagram",
+              "leftValue": "={{ $json.platform }}",
+              "rightValue": "instagram",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ca-if-platform-0005",
+      "name": "Platform Router",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [800, 660]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ca-ig-f1",
+              "name": "stub_note",
+              "value": "Replace this node with real Instagram Graph API call: GET /v19.0/{media_id}/insights",
+              "type": "string"
+            },
+            {
+              "id": "ca-ig-f2",
+              "name": "client_id",
+              "value": "={{ $('Normalize Input').first().json.client_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ca-ig-f3",
+              "name": "platform",
+              "value": "instagram",
+              "type": "string"
+            },
+            {
+              "id": "ca-ig-f4",
+              "name": "content_ids",
+              "value": "={{ $('Normalize Input').first().json.content_ids }}",
+              "type": "array"
+            },
+            {
+              "id": "ca-ig-f5",
+              "name": "window",
+              "value": "={{ $('Normalize Input').first().json.window }}",
+              "type": "string"
+            },
+            {
+              "id": "ca-ig-f6",
+              "name": "raw_metrics",
+              "value": "={{ $('Normalize Input').first().json.content_ids.map(cid => ({ content_id: cid, impressions: 0, clicks: 0, reactions: 0, comments: 0, saves: 0, shares: 0, leads: 0, source: 'stub' })) }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ca-ig-stub-0006",
+      "name": "Instagram Stub",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1050, 540]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ca-li-f1",
+              "name": "stub_note",
+              "value": "Replace this node with real LinkedIn Share Statistics API call",
+              "type": "string"
+            },
+            {
+              "id": "ca-li-f2",
+              "name": "client_id",
+              "value": "={{ $('Normalize Input').first().json.client_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ca-li-f3",
+              "name": "platform",
+              "value": "linkedin",
+              "type": "string"
+            },
+            {
+              "id": "ca-li-f4",
+              "name": "content_ids",
+              "value": "={{ $('Normalize Input').first().json.content_ids }}",
+              "type": "array"
+            },
+            {
+              "id": "ca-li-f5",
+              "name": "window",
+              "value": "={{ $('Normalize Input').first().json.window }}",
+              "type": "string"
+            },
+            {
+              "id": "ca-li-f6",
+              "name": "raw_metrics",
+              "value": "={{ $('Normalize Input').first().json.content_ids.map(cid => ({ content_id: cid, impressions: 0, clicks: 0, reactions: 0, comments: 0, saves: 0, shares: 0, leads: 0, source: 'stub' })) }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ca-li-stub-0007",
+      "name": "Other Platform Stub",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1050, 780]
+    },
+    {
+      "parameters": {
+        "command": "={{ 'python3 /opt/agentika/skills/analytics/performance.py record' + ' --client-id ' + $json.client_id + ' --content-id ' + ($json.raw_metrics[0]?.content_id ?? '') + ' --platform ' + $json.platform + ' --impressions ' + ($json.raw_metrics[0]?.impressions ?? 0) + ' --clicks ' + ($json.raw_metrics[0]?.clicks ?? 0) + ' --reactions ' + ($json.raw_metrics[0]?.reactions ?? 0) + ' --comments ' + ($json.raw_metrics[0]?.comments ?? 0) + ' --saves ' + ($json.raw_metrics[0]?.saves ?? 0) + ' --shares ' + ($json.raw_metrics[0]?.shares ?? 0) + ' --leads ' + ($json.raw_metrics[0]?.leads ?? 0) + ' --window ' + $json.window + ' --source ' + ($json.raw_metrics[0]?.source ?? 'api') }}"
+      },
+      "id": "ca-cmd-0008",
+      "name": "Record Performance",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1300, 660]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ca-out-f1",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "ca-out-f2",
+              "name": "client_id",
+              "value": "={{ $('Normalize Input').first().json.client_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ca-out-f3",
+              "name": "platform",
+              "value": "={{ $('Normalize Input').first().json.platform }}",
+              "type": "string"
+            },
+            {
+              "id": "ca-out-f4",
+              "name": "records_written",
+              "value": "={{ $('Normalize Input').first().json.content_ids.length }}",
+              "type": "number"
+            },
+            {
+              "id": "ca-out-f5",
+              "name": "recorded_at",
+              "value": "={{ new Date().toISOString() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ca-set-0009",
+      "name": "Format Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1550, 660]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "ca-rsp-0010",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1800, 560]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Normalize Input", "type": "main", "index": 0 }]]
+    },
+    "Daily 09:00 Trigger": {
+      "main": [[{ "node": "Normalize Input", "type": "main", "index": 0 }]]
+    },
+    "Normalize Input": {
+      "main": [[{ "node": "Platform Router", "type": "main", "index": 0 }]]
+    },
+    "Platform Router": {
+      "main": [
+        [{ "node": "Instagram Stub", "type": "main", "index": 0 }],
+        [{ "node": "Other Platform Stub", "type": "main", "index": 0 }]
+      ]
+    },
+    "Instagram Stub": {
+      "main": [[{ "node": "Record Performance", "type": "main", "index": 0 }]]
+    },
+    "Other Platform Stub": {
+      "main": [[{ "node": "Record Performance", "type": "main", "index": 0 }]]
+    },
+    "Record Performance": {
+      "main": [[{ "node": "Format Result", "type": "main", "index": 0 }]]
+    },
+    "Format Result": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "collect-analytics-001",
+  "meta": { "templateCredsSetupCompleted": false }
+}

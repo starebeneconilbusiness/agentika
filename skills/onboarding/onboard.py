@@ -33,7 +33,7 @@ REQUIRED_FIELDS = [
 OPTIONAL_FIELDS = [
     "location", "current_channels", "brand_voice",
     "competitors", "email_list_size", "compliance_notes",
-    "hard_spend_limit_eur",
+    "hard_spend_limit_eur", "connected_accounts", "prohibited_claims",
 ]
 
 
@@ -60,6 +60,13 @@ class ClientIntake:
     email_list_size: int = 0
     compliance_notes: str = ""
     hard_spend_limit_eur: float = 0.0
+
+    # Connected platform accounts (populated after OAuth / credential setup)
+    # Each entry: {"platform": "instagram", "account_id": "17841...", "username": "@acme"}
+    connected_accounts: list[dict] = field(default_factory=list)
+
+    # Claims the brand is legally or contractually prohibited from making
+    prohibited_claims: list[str] = field(default_factory=list)
 
     # Metadata
     raw_description: str = ""
@@ -343,6 +350,32 @@ def cmd_plan(args: argparse.Namespace) -> None:
     }, indent=2))
 
 
+def _find_existing_project(base_url: str, headers: dict, client_id: str) -> str | None:
+    """Return Paperclip project_id if a project with this client_id already exists."""
+    import urllib.request
+    import urllib.error
+    import urllib.parse
+    url = f"{base_url}/api/v1/projects?identifier={urllib.parse.quote(client_id)}"
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.load(resp)
+        # Accept list response or single object
+        projects = data if isinstance(data, list) else data.get("projects", data.get("data", []))
+        if isinstance(projects, list):
+            for p in projects:
+                if p.get("identifier") == client_id or p.get("id"):
+                    return str(p["id"])
+        elif isinstance(projects, dict) and projects.get("id"):
+            return str(projects["id"])
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+    except Exception:
+        pass
+    return None
+
+
 def cmd_apply(args: argparse.Namespace) -> None:
     intake = _load_or_extract(args)
     if not intake.is_complete():
@@ -369,24 +402,34 @@ def cmd_apply(args: argparse.Namespace) -> None:
         }, indent=2))
         return
 
-    # Live apply: create Paperclip project via API
+    # Live apply: create Paperclip project via API (idempotent)
     paperclip_url = os.environ.get("PAPERCLIP_URL", "http://127.0.0.1:3100")
     paperclip_key = os.environ.get("PAPERCLIP_API_KEY", "")
 
     try:
         import urllib.request
+        import urllib.error
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {paperclip_key}"}
 
-        # Create project
-        project_data = json.dumps({
-            "name": f"{intake.client_id} — {intake.business_name}",
-            "identifier": intake.client_id,
-        }).encode()
-        req = urllib.request.Request(f"{paperclip_url}/api/v1/projects", data=project_data, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            project = json.load(resp)
+        # Idempotency: check if project already exists before creating
+        project_id = _find_existing_project(paperclip_url, headers, intake.client_id)
+        already_existed = project_id is not None
 
-        project_id = project["id"]
+        if not project_id:
+            project_data = json.dumps({
+                "name": f"{intake.client_id} — {intake.business_name}",
+                "identifier": intake.client_id,
+            }).encode()
+            req = urllib.request.Request(
+                f"{paperclip_url}/api/v1/projects",
+                data=project_data,
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                project = json.load(resp)
+            project_id = project["id"]
+
         created_tasks = []
         for task in tasks:
             task_data = json.dumps({
@@ -410,6 +453,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
 
         print(json.dumps({
             "dry_run": False,
+            "idempotent": already_existed,
             "created": {
                 "project_id": project_id,
                 "client_id": intake.client_id,
@@ -419,7 +463,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
         }, indent=2))
 
     except Exception as e:
-        print(json.dumps({"error": str(e), "tip": "Is Paperclip running? Is PAPERCLIP_URL correct?"}), indent=2)
+        print(json.dumps({"error": str(e), "tip": "Is Paperclip running? Is PAPERCLIP_URL correct?"}))
         sys.exit(1)
 
 

@@ -3,9 +3,9 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## send-newsletter (Brevo)\n**Webhook input (POST JSON):**\n```\n{\n  \"subject\": \"Newsletter subject line\",\n  \"html_content\": \"<h1>Hello!</h1><p>Body here...</p>\",\n  \"list_ids\": [1, 2],\n  \"sender_name\": \"Brand Name\",\n  \"sender_email\": \"hello@brand.com\",\n  \"scheduled_at\": \"2026-06-10T10:00:00+02:00\"\n}\n```\nOmit `scheduled_at` to send immediately.\n\n**Credentials needed:**\n- Create Header Auth credential: `Brevo API Key`\n- Header name: `api-key`\n- Header value: `YOUR_BREVO_API_KEY`\n\nGet key: Brevo → Settings → API Keys → Create.",
-        "height": 280,
-        "width": 440
+        "content": "## send-newsletter (Brevo)\n**Webhook input (POST JSON):**\n```json\n{\n  \"client_id\": \"cli_slug_hex8\",\n  \"account_id\": \"brevo_account_id\",\n  \"content_id\": \"cnt_abc123\",\n  \"approval_id\": \"apr_xyz789\",\n  \"idempotency_key\": \"idem_unique_001\",\n  \"subject\": \"Newsletter subject line\",\n  \"html_content\": \"<h1>Hello!</h1><p>Body here...</p>\",\n  \"list_ids\": [1, 2],\n  \"sender_name\": \"Brand Name\",\n  \"sender_email\": \"hello@brand.com\",\n  \"scheduled_at\": \"2026-06-10T10:00:00+02:00\"\n}\n```\nOmit `scheduled_at` to send immediately.\n\n**Credentials needed:**\n- Header Auth `Brevo API Key` → header `api-key: YOUR_BREVO_API_KEY`\n- n8n variable `AGENTIKA_GATEWAY_SECRET`",
+        "height": 320,
+        "width": 460
       },
       "id": "nl-note-0001",
       "name": "Setup Instructions",
@@ -24,8 +24,64 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 400],
+      "position": [250, 420],
       "webhookId": "send-newsletter"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "nl-gv-f1", "name": "client_id", "value": "={{ $json.body.client_id }}", "type": "string" },
+            { "id": "nl-gv-f2", "name": "platform", "value": "brevo", "type": "string" },
+            { "id": "nl-gv-f3", "name": "account_id", "value": "={{ $json.body.account_id }}", "type": "string" },
+            { "id": "nl-gv-f4", "name": "content_id", "value": "={{ $json.body.content_id }}", "type": "string" },
+            { "id": "nl-gv-f5", "name": "approval_id", "value": "={{ $json.body.approval_id }}", "type": "string" },
+            { "id": "nl-gv-f6", "name": "idempotency_key", "value": "={{ $json.body.idempotency_key }}", "type": "string" },
+            { "id": "nl-gv-f7", "name": "payload", "value": "={{ { subject: $json.body.subject, list_ids: $json.body.list_ids } }}", "type": "object" },
+            { "id": "nl-gv-f8", "name": "media_urls", "value": "=[]", "type": "array" },
+            { "id": "nl-gv-f9", "name": "_original_body", "value": "={{ $json.body }}", "type": "object" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "nl-prep-0003",
+      "name": "Prepare Gateway Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [500, 420]
+    },
+    {
+      "parameters": {
+        "workflowId": "gateway-validate-001",
+        "options": {}
+      },
+      "id": "nl-gw-0004",
+      "name": "Gateway Check",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [750, 420]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "nl-cond-01",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "nl-if-gw-0005",
+      "name": "IF Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 420]
     },
     {
       "parameters": {
@@ -42,19 +98,16 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({\n  name: 'agentika - ' + $json.subject + ' - ' + new Date().toISOString().split('T')[0],\n  subject: $json.subject,\n  htmlContent: $json.html_content,\n  sender: {\n    name: $json.sender_name,\n    email: $json.sender_email\n  },\n  recipients: {\n    listIds: $json.list_ids\n  },\n  ...($json.scheduled_at ? { scheduledAt: $json.scheduled_at } : {})\n}) }}",
+        "jsonBody": "={{ JSON.stringify({\n  name: 'agentika - ' + $('Webhook').first().json.body.subject + ' - ' + new Date().toISOString().split('T')[0],\n  subject: $('Webhook').first().json.body.subject,\n  htmlContent: $('Webhook').first().json.body.html_content,\n  sender: {\n    name: $('Webhook').first().json.body.sender_name,\n    email: $('Webhook').first().json.body.sender_email\n  },\n  recipients: {\n    listIds: $('Webhook').first().json.body.list_ids\n  },\n  ...($('Webhook').first().json.body.scheduled_at ? { scheduledAt: $('Webhook').first().json.body.scheduled_at } : {})\n}) }}",
         "options": {}
       },
-      "id": "nl-hr-0003",
+      "id": "nl-hr-0006",
       "name": "Create Brevo Campaign",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [500, 400],
+      "position": [1250, 300],
       "credentials": {
-        "httpHeaderAuth": {
-          "id": "brevo-api-key",
-          "name": "Brevo API Key"
-        }
+        "httpHeaderAuth": { "id": "brevo-api-key", "name": "Brevo API Key" }
       }
     },
     {
@@ -64,23 +117,20 @@
           "conditions": [
             {
               "id": "no-schedule",
-              "leftValue": "={{ $('Webhook').item.json.scheduled_at }}",
+              "leftValue": "={{ $('Webhook').first().json.body.scheduled_at }}",
               "rightValue": "",
-              "operator": {
-                "type": "string",
-                "operation": "empty"
-              }
+              "operator": { "type": "string", "operation": "empty" }
             }
           ],
           "combinator": "and"
         },
         "options": {}
       },
-      "id": "nl-if-0004",
+      "id": "nl-if-sched-0007",
       "name": "Send Now?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [750, 400]
+      "position": [1500, 300]
     },
     {
       "parameters": {
@@ -96,87 +146,49 @@
         },
         "options": {}
       },
-      "id": "nl-hr-0005",
+      "id": "nl-hr-0008",
       "name": "Send Campaign Now",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1000, 280],
+      "position": [1750, 180],
       "credentials": {
-        "httpHeaderAuth": {
-          "id": "brevo-api-key",
-          "name": "Brevo API Key"
-        }
+        "httpHeaderAuth": { "id": "brevo-api-key", "name": "Brevo API Key" }
       }
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "f1",
-              "name": "success",
-              "value": true,
-              "type": "boolean"
-            },
-            {
-              "id": "f2",
-              "name": "campaign_id",
-              "value": "={{ $('Create Brevo Campaign').item.json.id }}",
-              "type": "number"
-            },
-            {
-              "id": "f3",
-              "name": "status",
-              "value": "scheduled",
-              "type": "string"
-            },
-            {
-              "id": "f4",
-              "name": "scheduled_at",
-              "value": "={{ $('Webhook').item.json.scheduled_at }}",
-              "type": "string"
-            }
+            { "id": "f1", "name": "success", "value": true, "type": "boolean" },
+            { "id": "f2", "name": "campaign_id", "value": "={{ $('Create Brevo Campaign').item.json.id }}", "type": "number" },
+            { "id": "f3", "name": "status", "value": "scheduled", "type": "string" },
+            { "id": "f4", "name": "scheduled_at", "value": "={{ $('Webhook').first().json.body.scheduled_at }}", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "nl-set-0006",
+      "id": "nl-set-0009",
       "name": "Format Scheduled",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1000, 520]
+      "position": [1750, 420]
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "f1",
-              "name": "success",
-              "value": true,
-              "type": "boolean"
-            },
-            {
-              "id": "f2",
-              "name": "campaign_id",
-              "value": "={{ $('Create Brevo Campaign').item.json.id }}",
-              "type": "number"
-            },
-            {
-              "id": "f3",
-              "name": "status",
-              "value": "sent",
-              "type": "string"
-            }
+            { "id": "f1", "name": "success", "value": true, "type": "boolean" },
+            { "id": "f2", "name": "campaign_id", "value": "={{ $('Create Brevo Campaign').item.json.id }}", "type": "number" },
+            { "id": "f3", "name": "status", "value": "sent", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "nl-set-0007",
+      "id": "nl-set-0010",
       "name": "Format Sent",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1220, 280]
+      "position": [2000, 180]
     },
     {
       "parameters": {
@@ -184,16 +196,40 @@
         "responseBody": "={{ $json }}",
         "options": { "responseCode": 200 }
       },
-      "id": "nl-rsp-0008",
+      "id": "nl-rsp-0011",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1440, 400]
+      "position": [2250, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, errors: $json.errors }) }}",
+        "options": { "responseCode": 422 }
+      },
+      "id": "nl-rej-0012",
+      "name": "Reject Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1250, 540]
     }
   ],
   "connections": {
     "Webhook": {
-      "main": [[{ "node": "Create Brevo Campaign", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Prepare Gateway Request", "type": "main", "index": 0 }]]
+    },
+    "Prepare Gateway Request": {
+      "main": [[{ "node": "Gateway Check", "type": "main", "index": 0 }]]
+    },
+    "Gateway Check": {
+      "main": [[{ "node": "IF Approved", "type": "main", "index": 0 }]]
+    },
+    "IF Approved": {
+      "main": [
+        [{ "node": "Create Brevo Campaign", "type": "main", "index": 0 }],
+        [{ "node": "Reject Response", "type": "main", "index": 0 }]
+      ]
     },
     "Create Brevo Campaign": {
       "main": [[{ "node": "Send Now?", "type": "main", "index": 0 }]]

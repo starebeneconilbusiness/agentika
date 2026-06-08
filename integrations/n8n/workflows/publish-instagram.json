@@ -3,8 +3,8 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## publish-instagram\n**Webhook input (POST JSON):**\n```\n{\n  \"caption\": \"Caption text #hashtags\",\n  \"image_url\": \"https://...\",\n  \"ig_user_id\": \"17841400123456789\",\n  \"media_type\": \"IMAGE\"\n}\n```\nFor Reels: set `media_type: \"REELS\"` and use `video_url` instead of `image_url`.\n\n**Credentials needed:**\n- Create Header Auth credential: `Facebook Graph Token`\n- Header: `Authorization: Bearer {PAGE_ACCESS_TOKEN}`\n\nGet token: Facebook Developer → App → Instagram → Generate token with `instagram_content_publish` permission.",
-        "height": 280,
+        "content": "## publish-instagram\n**Webhook input (POST JSON):**\n```json\n{\n  \"client_id\": \"cli_slug_hex8\",\n  \"account_id\": \"17841400123456789\",\n  \"content_id\": \"cnt_abc123\",\n  \"approval_id\": \"apr_xyz789\",\n  \"idempotency_key\": \"idem_unique_001\",\n  \"caption\": \"Caption text #hashtags\",\n  \"image_url\": \"https://...\",\n  \"ig_user_id\": \"17841400123456789\",\n  \"media_type\": \"IMAGE\"\n}\n```\nFor Reels: `media_type: \"REELS\"` + `video_url` instead of `image_url`.\n\n**Credentials needed:**\n- Header Auth `Facebook Graph Token` → `Authorization: Bearer {PAGE_ACCESS_TOKEN}`\n- n8n variable `AGENTIKA_GATEWAY_SECRET`",
+        "height": 300,
         "width": 440
       },
       "id": "ig-note-0001",
@@ -29,20 +29,76 @@
     },
     {
       "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "ig-gv-f1", "name": "client_id", "value": "={{ $json.body.client_id }}", "type": "string" },
+            { "id": "ig-gv-f2", "name": "platform", "value": "instagram", "type": "string" },
+            { "id": "ig-gv-f3", "name": "account_id", "value": "={{ $json.body.account_id }}", "type": "string" },
+            { "id": "ig-gv-f4", "name": "content_id", "value": "={{ $json.body.content_id }}", "type": "string" },
+            { "id": "ig-gv-f5", "name": "approval_id", "value": "={{ $json.body.approval_id }}", "type": "string" },
+            { "id": "ig-gv-f6", "name": "idempotency_key", "value": "={{ $json.body.idempotency_key }}", "type": "string" },
+            { "id": "ig-gv-f7", "name": "payload", "value": "={{ { caption: $json.body.caption, media_type: $json.body.media_type } }}", "type": "object" },
+            { "id": "ig-gv-f8", "name": "media_urls", "value": "={{ [$json.body.image_url ?? $json.body.video_url].filter(Boolean) }}", "type": "array" },
+            { "id": "ig-gv-f9", "name": "_original_body", "value": "={{ $json.body }}", "type": "object" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ig-prep-0003",
+      "name": "Prepare Gateway Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [500, 400]
+    },
+    {
+      "parameters": {
+        "workflowId": "gateway-validate-001",
+        "options": {}
+      },
+      "id": "ig-gw-0004",
+      "name": "Gateway Check",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [750, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "ig-cond-01",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ig-if-0005",
+      "name": "IF Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 400]
+    },
+    {
+      "parameters": {
         "method": "POST",
-        "url": "=https://graph.facebook.com/v19.0/{{ $json.ig_user_id }}/media",
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Webhook').first().json.body.ig_user_id }}/media",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({\n  caption: $json.caption,\n  ...($json.media_type === 'REELS'\n    ? { media_type: 'REELS', video_url: $json.video_url }\n    : { image_url: $json.image_url }\n  )\n}) }}",
+        "jsonBody": "={{ JSON.stringify({\n  caption: $('Webhook').first().json.body.caption,\n  ...($('Webhook').first().json.body.media_type === 'REELS'\n    ? { media_type: 'REELS', video_url: $('Webhook').first().json.body.video_url }\n    : { image_url: $('Webhook').first().json.body.image_url }\n  )\n}) }}",
         "options": {}
       },
-      "id": "ig-hr-0003",
+      "id": "ig-hr-0006",
       "name": "Create Media Container",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [500, 400],
+      "position": [1250, 280],
       "credentials": {
         "httpHeaderAuth": {
           "id": "fb-graph-token",
@@ -55,17 +111,17 @@
         "amount": 8,
         "unit": "seconds"
       },
-      "id": "ig-wait-0004",
+      "id": "ig-wait-0007",
       "name": "Wait for Processing",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
-      "position": [720, 400],
+      "position": [1500, 280],
       "webhookId": "ig-wait"
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://graph.facebook.com/v19.0/{{ $('Webhook').item.json.ig_user_id }}/media_publish",
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Webhook').first().json.body.ig_user_id }}/media_publish",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -73,11 +129,11 @@
         "jsonBody": "={{ JSON.stringify({ creation_id: $json.id }) }}",
         "options": {}
       },
-      "id": "ig-hr-0005",
+      "id": "ig-hr-0008",
       "name": "Publish Container",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [940, 400],
+      "position": [1750, 280],
       "credentials": {
         "httpHeaderAuth": {
           "id": "fb-graph-token",
@@ -89,33 +145,18 @@
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "f1",
-              "name": "success",
-              "value": true,
-              "type": "boolean"
-            },
-            {
-              "id": "f2",
-              "name": "post_id",
-              "value": "={{ $json.id }}",
-              "type": "string"
-            },
-            {
-              "id": "f3",
-              "name": "post_url",
-              "value": "=https://www.instagram.com/p/{{ $json.id }}/",
-              "type": "string"
-            }
+            { "id": "f1", "name": "success", "value": true, "type": "boolean" },
+            { "id": "f2", "name": "post_id", "value": "={{ $json.id }}", "type": "string" },
+            { "id": "f3", "name": "post_url", "value": "=https://www.instagram.com/p/{{ $json.id }}/", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "ig-set-0006",
+      "id": "ig-set-0009",
       "name": "Format Response",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [1160, 400]
+      "position": [2000, 280]
     },
     {
       "parameters": {
@@ -123,16 +164,40 @@
         "responseBody": "={{ $json }}",
         "options": { "responseCode": 200 }
       },
-      "id": "ig-rsp-0007",
+      "id": "ig-rsp-0010",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1380, 400]
+      "position": [2250, 280]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, errors: $json.errors }) }}",
+        "options": { "responseCode": 422 }
+      },
+      "id": "ig-rej-0011",
+      "name": "Reject Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1250, 520]
     }
   ],
   "connections": {
     "Webhook": {
-      "main": [[{ "node": "Create Media Container", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Prepare Gateway Request", "type": "main", "index": 0 }]]
+    },
+    "Prepare Gateway Request": {
+      "main": [[{ "node": "Gateway Check", "type": "main", "index": 0 }]]
+    },
+    "Gateway Check": {
+      "main": [[{ "node": "IF Approved", "type": "main", "index": 0 }]]
+    },
+    "IF Approved": {
+      "main": [
+        [{ "node": "Create Media Container", "type": "main", "index": 0 }],
+        [{ "node": "Reject Response", "type": "main", "index": 0 }]
+      ]
     },
     "Create Media Container": {
       "main": [[{ "node": "Wait for Processing", "type": "main", "index": 0 }]]

@@ -3,9 +3,9 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## publish-tiktok\n**Webhook input (POST JSON):**\n```\n{\n  \"title\": \"Video caption/title\",\n  \"video_url\": \"https://...\",\n  \"privacy_level\": \"PUBLIC_TO_EVERYONE\"\n}\n```\n`privacy_level` options: `PUBLIC_TO_EVERYONE` | `MUTUAL_FOLLOW_FRIENDS` | `SELF_ONLY`\n\n**Credentials needed:**\n- Create Header Auth credential: `TikTok Bearer Token`\n- Header: `Authorization: Bearer {ACCESS_TOKEN}`\n\nGet token: TikTok Developer Portal → App → OAuth 2.0 → `video.publish` scope required.",
-        "height": 260,
-        "width": 420
+        "content": "## publish-tiktok\n**Webhook input (POST JSON):**\n```json\n{\n  \"client_id\": \"cli_slug_hex8\",\n  \"account_id\": \"tiktok_creator_user_id\",\n  \"content_id\": \"cnt_abc123\",\n  \"approval_id\": \"apr_xyz789\",\n  \"idempotency_key\": \"idem_unique_001\",\n  \"title\": \"Video caption/title\",\n  \"video_url\": \"https://...\",\n  \"privacy_level\": \"PUBLIC_TO_EVERYONE\"\n}\n```\n`privacy_level`: `PUBLIC_TO_EVERYONE` | `MUTUAL_FOLLOW_FRIENDS` | `SELF_ONLY`\n\n**Credentials needed:**\n- Header Auth `TikTok Bearer Token` → `Authorization: Bearer {ACCESS_TOKEN}`\n- n8n variable `AGENTIKA_GATEWAY_SECRET`",
+        "height": 300,
+        "width": 440
       },
       "id": "tt-note-0001",
       "name": "Setup Instructions",
@@ -24,8 +24,64 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 360],
+      "position": [250, 400],
       "webhookId": "publish-tiktok"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "tt-gv-f1", "name": "client_id", "value": "={{ $json.body.client_id }}", "type": "string" },
+            { "id": "tt-gv-f2", "name": "platform", "value": "tiktok", "type": "string" },
+            { "id": "tt-gv-f3", "name": "account_id", "value": "={{ $json.body.account_id }}", "type": "string" },
+            { "id": "tt-gv-f4", "name": "content_id", "value": "={{ $json.body.content_id }}", "type": "string" },
+            { "id": "tt-gv-f5", "name": "approval_id", "value": "={{ $json.body.approval_id }}", "type": "string" },
+            { "id": "tt-gv-f6", "name": "idempotency_key", "value": "={{ $json.body.idempotency_key }}", "type": "string" },
+            { "id": "tt-gv-f7", "name": "payload", "value": "={{ { title: $json.body.title, privacy_level: $json.body.privacy_level } }}", "type": "object" },
+            { "id": "tt-gv-f8", "name": "media_urls", "value": "={{ $json.body.video_url ? [$json.body.video_url] : [] }}", "type": "array" },
+            { "id": "tt-gv-f9", "name": "_original_body", "value": "={{ $json.body }}", "type": "object" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "tt-prep-0003",
+      "name": "Prepare Gateway Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [500, 400]
+    },
+    {
+      "parameters": {
+        "workflowId": "gateway-validate-001",
+        "options": {}
+      },
+      "id": "tt-gw-0004",
+      "name": "Gateway Check",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [750, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "tt-cond-01",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "tt-if-0005",
+      "name": "IF Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 400]
     },
     {
       "parameters": {
@@ -41,14 +97,14 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({\n  post_info: {\n    title: $json.title,\n    privacy_level: $json.privacy_level ?? 'SELF_ONLY',\n    disable_duet: false,\n    disable_comment: false,\n    disable_stitch: false,\n    video_cover_timestamp_ms: 1000\n  },\n  source_info: {\n    source: 'PULL_FROM_URL',\n    video_url: $json.video_url\n  }\n}) }}",
+        "jsonBody": "={{ JSON.stringify({\n  post_info: {\n    title: $('Webhook').first().json.body.title,\n    privacy_level: $('Webhook').first().json.body.privacy_level ?? 'SELF_ONLY',\n    disable_duet: false,\n    disable_comment: false,\n    disable_stitch: false,\n    video_cover_timestamp_ms: 1000\n  },\n  source_info: {\n    source: 'PULL_FROM_URL',\n    video_url: $('Webhook').first().json.body.video_url\n  }\n}) }}",
         "options": {}
       },
-      "id": "tt-hr-0003",
+      "id": "tt-hr-0006",
       "name": "Init TikTok Upload",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [500, 360],
+      "position": [1250, 280],
       "credentials": {
         "httpHeaderAuth": {
           "id": "tiktok-bearer",
@@ -60,39 +116,19 @@
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "f1",
-              "name": "success",
-              "value": true,
-              "type": "boolean"
-            },
-            {
-              "id": "f2",
-              "name": "publish_id",
-              "value": "={{ $json.data?.publish_id ?? '' }}",
-              "type": "string"
-            },
-            {
-              "id": "f3",
-              "name": "post_url",
-              "value": "=https://www.tiktok.com/",
-              "type": "string"
-            },
-            {
-              "id": "f4",
-              "name": "note",
-              "value": "TikTok video submitted for publishing. Check publish_id status at /v2/post/publish/status/fetch/",
-              "type": "string"
-            }
+            { "id": "f1", "name": "success", "value": true, "type": "boolean" },
+            { "id": "f2", "name": "publish_id", "value": "={{ $json.data?.publish_id ?? '' }}", "type": "string" },
+            { "id": "f3", "name": "post_url", "value": "=https://www.tiktok.com/", "type": "string" },
+            { "id": "f4", "name": "note", "value": "TikTok video submitted for publishing. Check publish_id status at /v2/post/publish/status/fetch/", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "tt-set-0004",
+      "id": "tt-set-0007",
       "name": "Format Response",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [750, 360]
+      "position": [1500, 280]
     },
     {
       "parameters": {
@@ -100,16 +136,40 @@
         "responseBody": "={{ $json }}",
         "options": { "responseCode": 200 }
       },
-      "id": "tt-rsp-0005",
+      "id": "tt-rsp-0008",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1000, 360]
+      "position": [1750, 280]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, errors: $json.errors }) }}",
+        "options": { "responseCode": 422 }
+      },
+      "id": "tt-rej-0009",
+      "name": "Reject Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1250, 520]
     }
   ],
   "connections": {
     "Webhook": {
-      "main": [[{ "node": "Init TikTok Upload", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Prepare Gateway Request", "type": "main", "index": 0 }]]
+    },
+    "Prepare Gateway Request": {
+      "main": [[{ "node": "Gateway Check", "type": "main", "index": 0 }]]
+    },
+    "Gateway Check": {
+      "main": [[{ "node": "IF Approved", "type": "main", "index": 0 }]]
+    },
+    "IF Approved": {
+      "main": [
+        [{ "node": "Init TikTok Upload", "type": "main", "index": 0 }],
+        [{ "node": "Reject Response", "type": "main", "index": 0 }]
+      ]
     },
     "Init TikTok Upload": {
       "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]

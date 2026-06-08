@@ -1,0 +1,226 @@
+{
+  "client_id": "cli_democlient_ff001122",
+  "description": "14-day fixture dataset for demo client (artisan bakery). Used by test_analytics.py.",
+  "performance": [
+    {
+      "content_id": "cnt_001",
+      "platform": "instagram",
+      "impressions": 1240,
+      "clicks": 48,
+      "reactions": 87,
+      "comments": 12,
+      "saves": 34,
+      "shares": 6,
+      "leads": 0,
+      "measurement_window": "48h",
+      "source": "api",
+      "recorded_at": "2026-05-26"
+    },
+    {
+      "content_id": "cnt_002",
+      "platform": "instagram",
+      "impressions": 890,
+      "clicks": 21,
+      "reactions": 54,
+      "comments": 4,
+      "saves": 11,
+      "shares": 2,
+      "leads": 0,
+      "measurement_window": "48h",
+      "source": "api",
+      "recorded_at": "2026-05-27"
+    },
+    {
+      "content_id": "cnt_003",
+      "platform": "instagram",
+      "impressions": 3100,
+      "clicks": 210,
+      "reactions": 340,
+      "comments": 45,
+      "saves": 180,
+      "shares": 67,
+      "leads": 3,
+      "measurement_window": "7d",
+      "source": "api",
+      "recorded_at": "2026-05-28"
+    },
+    {
+      "content_id": "cnt_004",
+      "platform": "linkedin",
+      "impressions": 620,
+      "clicks": 38,
+      "reactions": 29,
+      "comments": 7,
+      "saves": 5,
+      "shares": 3,
+      "leads": 2,
+      "measurement_window": "48h",
+      "source": "api",
+      "recorded_at": "2026-05-29"
+    },
+    {
+      "content_id": "cnt_005",
+      "platform": "linkedin",
+      "impressions": 410,
+      "clicks": 12,
+      "reactions": 8,
+      "comments": 1,
+      "saves": 2,
+      "shares": 0,
+      "leads": 0,
+      "measurement_window": "48h",
+      "source": "api",
+      "recorded_at": "2026-05-30"
+    },
+    {
+      "content_id": "cnt_006",
+      "platform": "instagram",
+      "impressions": 2200,
+      "clicks": 90,
+      "reactions": 195,
+      "comments": 22,
+      "saves": 88,
+      "shares": 31,
+      "leads": 1,
+      "measurement_window": "48h",
+      "source": "api",
+      "recorded_at": "2026-05-31"
+    },
+    {
+      "content_id": "cnt_007",
+      "platform": "instagram",
+      "impressions": 450,
+      "clicks": 8,
+      "reactions": 14,
+      "comments": 1,
+      "saves": 3,
+      "shares": 0,
+      "leads": 0,
+      "measurement_window": "24h",
+      "source": "manual",
+      "recorded_at": "2026-06-01"
+    }
+  ],
+  "content": [
+    {
+      "content_id": "cnt_001",
+      "campaign_id": "camp_01",
+      "platform": "instagram",
+      "format": "image",
+      "topic": "Behind the scenes: morning dough prep",
+      "status": "published",
+      "published_at": "2026-05-25T07:00:00+02:00",
+      "external_post_id": "ig_post_aaa001"
+    },
+    {
+      "content_id": "cnt_002",
+      "campaign_id": "camp_01",
+      "platform": "instagram",
+      "format": "image",
+      "topic": "Product shot: cornetto al cioccolato",
+      "status": "published",
+      "published_at": "2026-05-26T09:00:00+02:00",
+      "external_post_id": "ig_post_aaa002"
+    },
+    {
+      "content_id": "cnt_003",
+      "campaign_id": "camp_01",
+      "platform": "instagram",
+      "format": "reel",
+      "topic": "Time-lapse: sourdough bread baking process",
+      "status": "published",
+      "published_at": "2026-05-27T08:00:00+02:00",
+      "external_post_id": "ig_reel_bbb001"
+    },
+    {
+      "content_id": "cnt_004",
+      "campaign_id": "camp_01",
+      "platform": "linkedin",
+      "format": "text",
+      "topic": "Local sourcing: wheat from Podere Moretti",
+      "status": "published",
+      "published_at": "2026-05-28T10:00:00+02:00",
+      "external_post_id": "li_post_ccc001"
+    },
+    {
+      "content_id": "cnt_005",
+      "campaign_id": "camp_01",
+      "platform": "linkedin",
+      "format": "text",
+      "topic": "Team story: Matteo the head baker",
+      "status": "published",
+      "published_at": "2026-05-29T11:00:00+02:00",
+      "external_post_id": "li_post_ccc002"
+    },
+    {
+      "content_id": "cnt_006",
+      "campaign_id": "camp_01",
+      "platform": "instagram",
+      "format": "carousel",
+      "topic": "Our 5 best-selling products this week",
+      "status": "published",
+      "published_at": "2026-05-30T08:30:00+02:00",
+      "external_post_id": "ig_carousel_ddd001"
+    },
+    {
+      "content_id": "cnt_007",
+      "campaign_id": "camp_01",
+      "platform": "instagram",
+      "format": "image",
+      "topic": "Customer testimonial: Maria from Navigli",
+      "status": "published",
+      "published_at": "2026-06-01T09:00:00+02:00",
+      "external_post_id": "ig_post_eee001"
+    }
+  ],
+  "decisions": [
+    {
+      "content_id": "cnt_003",
+      "decision": "amplify",
+      "evidence": "engagement_rate=0.204 vs avg 0.052 — reel outperformed all other formats 4x",
+      "confidence": 0.92,
+      "budget_impact": 8.0,
+      "requires_approval": false,
+      "decided_at": "2026-06-01",
+      "decided_by": "strategist"
+    },
+    {
+      "content_id": "cnt_005",
+      "decision": "stop",
+      "evidence": "engagement_rate=0.027, no leads after 48h — LinkedIn text posts without visuals underperform",
+      "confidence": 0.75,
+      "budget_impact": 0.0,
+      "requires_approval": false,
+      "decided_at": "2026-06-01",
+      "decided_by": "strategist"
+    },
+    {
+      "content_id": "cnt_006",
+      "decision": "iterate",
+      "evidence": "engagement_rate=0.153, high saves but low comments — add a CTA question in next carousel",
+      "confidence": 0.80,
+      "budget_impact": 0.0,
+      "requires_approval": false,
+      "decided_at": "2026-06-02",
+      "decided_by": "strategist"
+    }
+  ],
+  "costs": [
+    {
+      "content_id": "cnt_003",
+      "campaign_id": "camp_01",
+      "tool": "higgsfield",
+      "category": "production",
+      "description": "Time-lapse reel generation",
+      "cost_eur": 0.45
+    },
+    {
+      "content_id": "cnt_001",
+      "campaign_id": "camp_01",
+      "tool": "canva",
+      "category": "production",
+      "description": "Image design",
+      "cost_eur": 0.0
+    }
+  ]
+}

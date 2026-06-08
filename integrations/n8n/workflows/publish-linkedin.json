@@ -3,9 +3,9 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## publish-linkedin\n**Webhook input (POST JSON):**\n```\n{\n  \"text\": \"Post content here\",\n  \"author_urn\": \"urn:li:organization:12345678\",\n  \"image_url\": \"https://...\" // optional\n}\n```\n**Credentials needed:**\n- Create a Header Auth credential named `LinkedIn Bearer Token`\n- Header name: `Authorization`\n- Header value: `Bearer YOUR_ACCESS_TOKEN`\n\nGet token from LinkedIn Developer App → OAuth 2.0 → access token with `w_member_social` or `w_organization_social` scope.",
-        "height": 260,
-        "width": 420
+        "content": "## publish-linkedin\n**Webhook input (POST JSON):**\n```json\n{\n  \"client_id\": \"cli_slug_hex8\",\n  \"account_id\": \"urn:li:organization:12345678\",\n  \"content_id\": \"cnt_abc123\",\n  \"approval_id\": \"apr_xyz789\",\n  \"idempotency_key\": \"idem_unique_001\",\n  \"text\": \"Post content here\",\n  \"author_urn\": \"urn:li:organization:12345678\",\n  \"image_url\": \"https://...\" \n}\n```\n**Credentials needed:**\n- Header Auth credential named `LinkedIn Bearer Token`\n- Header name: `Authorization`, value: `Bearer YOUR_ACCESS_TOKEN`\n- n8n variable `AGENTIKA_GATEWAY_SECRET` (shared with gateway)",
+        "height": 280,
+        "width": 440
       },
       "id": "ln-note-0001",
       "name": "Setup Instructions",
@@ -24,8 +24,109 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 360],
+      "position": [250, 400],
       "webhookId": "publish-linkedin"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ln-gv-f1",
+              "name": "client_id",
+              "value": "={{ $json.body.client_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ln-gv-f2",
+              "name": "platform",
+              "value": "linkedin",
+              "type": "string"
+            },
+            {
+              "id": "ln-gv-f3",
+              "name": "account_id",
+              "value": "={{ $json.body.account_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ln-gv-f4",
+              "name": "content_id",
+              "value": "={{ $json.body.content_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ln-gv-f5",
+              "name": "approval_id",
+              "value": "={{ $json.body.approval_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ln-gv-f6",
+              "name": "idempotency_key",
+              "value": "={{ $json.body.idempotency_key }}",
+              "type": "string"
+            },
+            {
+              "id": "ln-gv-f7",
+              "name": "payload",
+              "value": "={{ { text: $json.body.text, author_urn: $json.body.author_urn } }}",
+              "type": "object"
+            },
+            {
+              "id": "ln-gv-f8",
+              "name": "media_urls",
+              "value": "={{ $json.body.image_url ? [$json.body.image_url] : [] }}",
+              "type": "array"
+            },
+            {
+              "id": "ln-gv-f9",
+              "name": "_original_body",
+              "value": "={{ $json.body }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ln-prep-0003",
+      "name": "Prepare Gateway Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [500, 400]
+    },
+    {
+      "parameters": {
+        "workflowId": "gateway-validate-001",
+        "options": {}
+      },
+      "id": "ln-gw-0004",
+      "name": "Gateway Check",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [750, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "ln-cond-01",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ln-if-0005",
+      "name": "IF Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 400]
     },
     {
       "parameters": {
@@ -43,20 +144,16 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({\n  author: $json.author_urn,\n  commentary: $json.text,\n  visibility: 'PUBLIC',\n  distribution: {\n    feedDistribution: 'MAIN_FEED',\n    targetEntities: [],\n    thirdPartyDistributionChannels: []\n  },\n  lifecycleState: 'PUBLISHED',\n  isReshareDisabledByAuthor: false\n}) }}",
+        "jsonBody": "={{ JSON.stringify({\n  author: $('Prepare Gateway Request').first().json._original_body.author_urn,\n  commentary: $('Prepare Gateway Request').first().json._original_body.text,\n  visibility: 'PUBLIC',\n  distribution: {\n    feedDistribution: 'MAIN_FEED',\n    targetEntities: [],\n    thirdPartyDistributionChannels: []\n  },\n  lifecycleState: 'PUBLISHED',\n  isReshareDisabledByAuthor: false\n}) }}",
         "options": {
-          "response": {
-            "response": {
-              "fullResponse": true
-            }
-          }
+          "response": { "response": { "fullResponse": true } }
         }
       },
-      "id": "ln-hr-0003",
+      "id": "ln-hr-0006",
       "name": "LinkedIn Post",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [500, 360],
+      "position": [1250, 280],
       "credentials": {
         "httpHeaderAuth": {
           "id": "linkedin-bearer",
@@ -68,33 +165,18 @@
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "f1",
-              "name": "success",
-              "value": true,
-              "type": "boolean"
-            },
-            {
-              "id": "f2",
-              "name": "post_url",
-              "value": "=https://www.linkedin.com/feed/",
-              "type": "string"
-            },
-            {
-              "id": "f3",
-              "name": "post_id",
-              "value": "={{ $json.headers['x-restli-id'] ?? '' }}",
-              "type": "string"
-            }
+            { "id": "f1", "name": "success", "value": true, "type": "boolean" },
+            { "id": "f2", "name": "post_url", "value": "=https://www.linkedin.com/feed/", "type": "string" },
+            { "id": "f3", "name": "post_id", "value": "={{ $json.headers['x-restli-id'] ?? '' }}", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "ln-set-0004",
+      "id": "ln-set-0007",
       "name": "Format Response",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [750, 360]
+      "position": [1500, 280]
     },
     {
       "parameters": {
@@ -102,16 +184,40 @@
         "responseBody": "={{ $json }}",
         "options": { "responseCode": 200 }
       },
-      "id": "ln-rsp-0005",
+      "id": "ln-rsp-0008",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1000, 360]
+      "position": [1750, 280]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, errors: $json.errors }) }}",
+        "options": { "responseCode": 422 }
+      },
+      "id": "ln-rej-0009",
+      "name": "Reject Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1250, 520]
     }
   ],
   "connections": {
     "Webhook": {
-      "main": [[{ "node": "LinkedIn Post", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Prepare Gateway Request", "type": "main", "index": 0 }]]
+    },
+    "Prepare Gateway Request": {
+      "main": [[{ "node": "Gateway Check", "type": "main", "index": 0 }]]
+    },
+    "Gateway Check": {
+      "main": [[{ "node": "IF Approved", "type": "main", "index": 0 }]]
+    },
+    "IF Approved": {
+      "main": [
+        [{ "node": "LinkedIn Post", "type": "main", "index": 0 }],
+        [{ "node": "Reject Response", "type": "main", "index": 0 }]
+      ]
     },
     "LinkedIn Post": {
       "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
