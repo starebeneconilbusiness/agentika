@@ -1,0 +1,125 @@
+{
+  "name": "publish-tiktok",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## publish-tiktok\n**Webhook input (POST JSON):**\n```\n{\n  \"title\": \"Video caption/title\",\n  \"video_url\": \"https://...\",\n  \"privacy_level\": \"PUBLIC_TO_EVERYONE\"\n}\n```\n`privacy_level` options: `PUBLIC_TO_EVERYONE` | `MUTUAL_FOLLOW_FRIENDS` | `SELF_ONLY`\n\n**Credentials needed:**\n- Create Header Auth credential: `TikTok Bearer Token`\n- Header: `Authorization: Bearer {ACCESS_TOKEN}`\n\nGet token: TikTok Developer Portal → App → OAuth 2.0 → `video.publish` scope required.",
+        "height": 260,
+        "width": 420
+      },
+      "id": "tt-note-0001",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 60]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "publish-tiktok",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "tt-wh-0002",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 360],
+      "webhookId": "publish-tiktok"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/post/publish/video/init/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json; charset=UTF-8" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  post_info: {\n    title: $json.title,\n    privacy_level: $json.privacy_level ?? 'SELF_ONLY',\n    disable_duet: false,\n    disable_comment: false,\n    disable_stitch: false,\n    video_cover_timestamp_ms: 1000\n  },\n  source_info: {\n    source: 'PULL_FROM_URL',\n    video_url: $json.video_url\n  }\n}) }}",
+        "options": {}
+      },
+      "id": "tt-hr-0003",
+      "name": "Init TikTok Upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 360],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tiktok-bearer",
+          "name": "TikTok Bearer Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "f2",
+              "name": "publish_id",
+              "value": "={{ $json.data?.publish_id ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "post_url",
+              "value": "=https://www.tiktok.com/",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "note",
+              "value": "TikTok video submitted for publishing. Check publish_id status at /v2/post/publish/status/fetch/",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "tt-set-0004",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [750, 360]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "tt-rsp-0005",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1000, 360]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Init TikTok Upload", "type": "main", "index": 0 }]]
+    },
+    "Init TikTok Upload": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    },
+    "Format Response": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "publish-tiktok-001",
+  "meta": { "templateCredsSetupCompleted": false }
+}

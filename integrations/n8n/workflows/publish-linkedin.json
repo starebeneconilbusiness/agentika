@@ -1,0 +1,127 @@
+{
+  "name": "publish-linkedin",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## publish-linkedin\n**Webhook input (POST JSON):**\n```\n{\n  \"text\": \"Post content here\",\n  \"author_urn\": \"urn:li:organization:12345678\",\n  \"image_url\": \"https://...\" // optional\n}\n```\n**Credentials needed:**\n- Create a Header Auth credential named `LinkedIn Bearer Token`\n- Header name: `Authorization`\n- Header value: `Bearer YOUR_ACCESS_TOKEN`\n\nGet token from LinkedIn Developer App → OAuth 2.0 → access token with `w_member_social` or `w_organization_social` scope.",
+        "height": 260,
+        "width": 420
+      },
+      "id": "ln-note-0001",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 60]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "publish-linkedin",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ln-wh-0002",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 360],
+      "webhookId": "publish-linkedin"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/rest/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "LinkedIn-Version", "value": "202307" },
+            { "name": "X-Restli-Protocol-Version", "value": "2.0.0" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  author: $json.author_urn,\n  commentary: $json.text,\n  visibility: 'PUBLIC',\n  distribution: {\n    feedDistribution: 'MAIN_FEED',\n    targetEntities: [],\n    thirdPartyDistributionChannels: []\n  },\n  lifecycleState: 'PUBLISHED',\n  isReshareDisabledByAuthor: false\n}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "ln-hr-0003",
+      "name": "LinkedIn Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 360],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "linkedin-bearer",
+          "name": "LinkedIn Bearer Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "f2",
+              "name": "post_url",
+              "value": "=https://www.linkedin.com/feed/",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "post_id",
+              "value": "={{ $json.headers['x-restli-id'] ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ln-set-0004",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [750, 360]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "ln-rsp-0005",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1000, 360]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "LinkedIn Post", "type": "main", "index": 0 }]]
+    },
+    "LinkedIn Post": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    },
+    "Format Response": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "publish-linkedin-001",
+  "meta": { "templateCredsSetupCompleted": false }
+}

@@ -1,0 +1,154 @@
+{
+  "name": "publish-instagram",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## publish-instagram\n**Webhook input (POST JSON):**\n```\n{\n  \"caption\": \"Caption text #hashtags\",\n  \"image_url\": \"https://...\",\n  \"ig_user_id\": \"17841400123456789\",\n  \"media_type\": \"IMAGE\"\n}\n```\nFor Reels: set `media_type: \"REELS\"` and use `video_url` instead of `image_url`.\n\n**Credentials needed:**\n- Create Header Auth credential: `Facebook Graph Token`\n- Header: `Authorization: Bearer {PAGE_ACCESS_TOKEN}`\n\nGet token: Facebook Developer → App → Instagram → Generate token with `instagram_content_publish` permission.",
+        "height": 280,
+        "width": 440
+      },
+      "id": "ig-note-0001",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 60]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "publish-instagram",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ig-wh-0002",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 400],
+      "webhookId": "publish-instagram"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/{{ $json.ig_user_id }}/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  caption: $json.caption,\n  ...($json.media_type === 'REELS'\n    ? { media_type: 'REELS', video_url: $json.video_url }\n    : { image_url: $json.image_url }\n  )\n}) }}",
+        "options": {}
+      },
+      "id": "ig-hr-0003",
+      "name": "Create Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 400],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "fb-graph-token",
+          "name": "Facebook Graph Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 8,
+        "unit": "seconds"
+      },
+      "id": "ig-wait-0004",
+      "name": "Wait for Processing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [720, 400],
+      "webhookId": "ig-wait"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/{{ $('Webhook').item.json.ig_user_id }}/media_publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ creation_id: $json.id }) }}",
+        "options": {}
+      },
+      "id": "ig-hr-0005",
+      "name": "Publish Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 400],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "fb-graph-token",
+          "name": "Facebook Graph Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "f2",
+              "name": "post_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "post_url",
+              "value": "=https://www.instagram.com/p/{{ $json.id }}/",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ig-set-0006",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1160, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "ig-rsp-0007",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1380, 400]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Create Media Container", "type": "main", "index": 0 }]]
+    },
+    "Create Media Container": {
+      "main": [[{ "node": "Wait for Processing", "type": "main", "index": 0 }]]
+    },
+    "Wait for Processing": {
+      "main": [[{ "node": "Publish Container", "type": "main", "index": 0 }]]
+    },
+    "Publish Container": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    },
+    "Format Response": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "publish-instagram-001",
+  "meta": { "templateCredsSetupCompleted": false }
+}

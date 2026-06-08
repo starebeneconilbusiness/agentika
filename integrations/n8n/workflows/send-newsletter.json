@@ -1,0 +1,221 @@
+{
+  "name": "send-newsletter",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## send-newsletter (Brevo)\n**Webhook input (POST JSON):**\n```\n{\n  \"subject\": \"Newsletter subject line\",\n  \"html_content\": \"<h1>Hello!</h1><p>Body here...</p>\",\n  \"list_ids\": [1, 2],\n  \"sender_name\": \"Brand Name\",\n  \"sender_email\": \"hello@brand.com\",\n  \"scheduled_at\": \"2026-06-10T10:00:00+02:00\"\n}\n```\nOmit `scheduled_at` to send immediately.\n\n**Credentials needed:**\n- Create Header Auth credential: `Brevo API Key`\n- Header name: `api-key`\n- Header value: `YOUR_BREVO_API_KEY`\n\nGet key: Brevo → Settings → API Keys → Create.",
+        "height": 280,
+        "width": 440
+      },
+      "id": "nl-note-0001",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 60]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "send-newsletter",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "nl-wh-0002",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 400],
+      "webhookId": "send-newsletter"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.brevo.com/v3/emailCampaigns",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "accept", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  name: 'agentika - ' + $json.subject + ' - ' + new Date().toISOString().split('T')[0],\n  subject: $json.subject,\n  htmlContent: $json.html_content,\n  sender: {\n    name: $json.sender_name,\n    email: $json.sender_email\n  },\n  recipients: {\n    listIds: $json.list_ids\n  },\n  ...($json.scheduled_at ? { scheduledAt: $json.scheduled_at } : {})\n}) }}",
+        "options": {}
+      },
+      "id": "nl-hr-0003",
+      "name": "Create Brevo Campaign",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 400],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "brevo-api-key",
+          "name": "Brevo API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "no-schedule",
+              "leftValue": "={{ $('Webhook').item.json.scheduled_at }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "nl-if-0004",
+      "name": "Send Now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [750, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.brevo.com/v3/emailCampaigns/{{ $('Create Brevo Campaign').item.json.id }}/sendNow",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "accept", "value": "application/json" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "nl-hr-0005",
+      "name": "Send Campaign Now",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1000, 280],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "brevo-api-key",
+          "name": "Brevo API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "f2",
+              "name": "campaign_id",
+              "value": "={{ $('Create Brevo Campaign').item.json.id }}",
+              "type": "number"
+            },
+            {
+              "id": "f3",
+              "name": "status",
+              "value": "scheduled",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "scheduled_at",
+              "value": "={{ $('Webhook').item.json.scheduled_at }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "nl-set-0006",
+      "name": "Format Scheduled",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1000, 520]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "f2",
+              "name": "campaign_id",
+              "value": "={{ $('Create Brevo Campaign').item.json.id }}",
+              "type": "number"
+            },
+            {
+              "id": "f3",
+              "name": "status",
+              "value": "sent",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "nl-set-0007",
+      "name": "Format Sent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1220, 280]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "nl-rsp-0008",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1440, 400]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Create Brevo Campaign", "type": "main", "index": 0 }]]
+    },
+    "Create Brevo Campaign": {
+      "main": [[{ "node": "Send Now?", "type": "main", "index": 0 }]]
+    },
+    "Send Now?": {
+      "main": [
+        [{ "node": "Send Campaign Now", "type": "main", "index": 0 }],
+        [{ "node": "Format Scheduled", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send Campaign Now": {
+      "main": [[{ "node": "Format Sent", "type": "main", "index": 0 }]]
+    },
+    "Format Sent": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    },
+    "Format Scheduled": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "send-newsletter-001",
+  "meta": { "templateCredsSetupCompleted": false }
+}

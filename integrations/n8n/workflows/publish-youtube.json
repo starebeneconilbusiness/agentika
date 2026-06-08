@@ -1,0 +1,160 @@
+{
+  "name": "publish-youtube",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## publish-youtube\n**Webhook input (POST JSON):**\n```\n{\n  \"title\": \"Video title\",\n  \"description\": \"Video description\",\n  \"video_url\": \"https://...\",\n  \"tags\": [\"tag1\", \"tag2\"],\n  \"category_id\": \"22\",\n  \"privacy_status\": \"public\"\n}\n```\n`category_id` 22 = People & Blogs, 24 = Entertainment, 28 = Science & Technology\n`privacy_status`: `public` | `unlisted` | `private`\n\n**Credentials needed:**\n- Create Google OAuth2 credential named `YouTube OAuth2`\n- Scopes: `https://www.googleapis.com/auth/youtube.upload`\n\nNote: YouTube upload downloads the video_url first, then uploads to YouTube. Large videos may time out — ensure n8n execution timeout is set to 300s+.",
+        "height": 320,
+        "width": 480
+      },
+      "id": "yt-note-0001",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [250, 40]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "publish-youtube",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "yt-wh-0002",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 420],
+      "webhookId": "publish-youtube"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.video_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "video_binary"
+            }
+          }
+        }
+      },
+      "id": "yt-hr-0003",
+      "name": "Download Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status",
+        "authentication": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Accept", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formData",
+              "name": "metadata",
+              "value": "={{ JSON.stringify({\n  snippet: {\n    title: $('Webhook').item.json.title,\n    description: $('Webhook').item.json.description,\n    tags: $('Webhook').item.json.tags ?? [],\n    categoryId: $('Webhook').item.json.category_id ?? '22'\n  },\n  status: {\n    privacyStatus: $('Webhook').item.json.privacy_status ?? 'private'\n  }\n}) }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "video",
+              "inputDataFieldName": "video_binary"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "yt-hr-0004",
+      "name": "Upload to YouTube",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [750, 420],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "youtube-oauth2",
+          "name": "YouTube OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "success",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "f2",
+              "name": "video_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "post_url",
+              "value": "=https://youtu.be/{{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "title",
+              "value": "={{ $json.snippet?.title }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "yt-set-0005",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1000, 420]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "yt-rsp-0006",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1220, 420]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Download Video", "type": "main", "index": 0 }]]
+    },
+    "Download Video": {
+      "main": [[{ "node": "Upload to YouTube", "type": "main", "index": 0 }]]
+    },
+    "Upload to YouTube": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    },
+    "Format Response": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "publish-youtube-001",
+  "meta": { "templateCredsSetupCompleted": false }
+}
